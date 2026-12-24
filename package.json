@@ -1,0 +1,104 @@
+{
+	"name": "@mailflare/plugin-app-email",
+	"version": "1.0.4",
+	"private": true,
+	"type": "module",
+	"exports": {
+		".": "./src/index.ts",
+		"./pages": "./src/pages.tsx",
+		"./routes": "./src/routes.ts"
+	},
+	"mailflare": {
+		"id": "app-email",
+		"name": "Email",
+		"description": "Mailboxes, sending and receiving, the inbox, composer and mail settings.",
+		"author": "Cowork Inc",
+		"longDescription": "Email is the main mail app. It gives you mailboxes on your own domains, the inbox, folders, labels, search, the composer, drafts, scheduled and undoable sends, and mail settings.\n\nIt receives and sends mail through the mail providers you set up per domain, and handles threading, spam filtering, routing rules, auto-replies, follow-up reminders, templates and shared mailboxes. Other mail programs can connect over JMAP.\n\nSeveral other plugins add to it, such as read receipts, conversation notes and extra accounts. Mailflare can run without Email, but then no mail is received or sent.",
+		"kind": "app",
+		"legacy": true,
+		"required": false,
+		"requires": {},
+		"uses": {
+			"app-contacts": "^1.0.0",
+			"app-drive": "^1.0.0"
+		},
+		"mailflare": ">=0.5.0",
+		"capabilities": [],
+		"tables": [
+			"auto_reply_deliveries",
+			"conversation_labels",
+			"conversation_notes",
+			"email_templates",
+			"folders",
+			"follow_ups",
+			"jmap_change_floor",
+			"jmap_changes",
+			"jmap_mailbox_revisions",
+			"jmap_query_cache",
+			"mailbox_access",
+			"mailbox_aliases",
+			"mailbox_promotion_settings",
+			"mailbox_sender_preferences",
+			"mailboxes",
+			"message_action_undo_claims",
+			"message_attachments",
+			"messages",
+			"outbound_jobs",
+			"send_as_addresses",
+			"shared_attachment_links",
+			"spam_feedback",
+			"spam_reputation",
+			"spam_token_stats"
+		],
+		"app": {
+			"href": "/inbox",
+			"labelKey": "apps.email",
+			"menu": true,
+			"order": 10,
+			"routes": [
+				"messages",
+				"send",
+				"drafts",
+				"folders",
+				"mailboxes",
+				"follow-ups",
+				"templates",
+				"subscriptions",
+				"jmap",
+				"well-known/jmap"
+			],
+			"pages": [
+				"/inbox",
+				"/sent",
+				"/drafts",
+				"/archived",
+				"/spam",
+				"/trash",
+				"/starred",
+				"/snoozed",
+				"/scheduled",
+				"/promotions",
+				"/folders",
+				"/labels"
+			]
+		},
+		"files": [
+			{
+				"table": "messages",
+				"column": "raw_r2_key"
+			},
+			{
+				"table": "message_attachments",
+				"column": "r2_key"
+			}
+		],
+		"sdk": "^1.0.0",
+		"isolated": true,
+		"dataRemoval": "empty",
+		"repository": "coworkinc/plugin-app-email"
+	},
+	"dependencies": {
+		"@mailflare/plugin-sdk": "*"
+	},
+	"license": "AGPL-3.0-only"
+}

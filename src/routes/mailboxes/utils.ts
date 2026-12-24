@@ -11,7 +11,9 @@ import type { SessionUser } from "@mailflare/plugin-sdk/host/lib/auth/types";
 
 export async function ensurePersonalMailbox(env: CloudflareEnv, db: AppDatabase, user: SessionUser) {
 	const current = await listAccessibleMailboxes(db, user);
-	if (current.some((mailbox) => mailbox.userId === user.id && mailbox.type === "personal")) return current;
+	// Keep a shared-only account on the inboxes it already has. Recreate the login
+	// mailbox only when the account can open none at all.
+	if (current.length > 0) return current;
 
 	const [localPart, hostname] = user.email.toLowerCase().split("@");
 	if (!localPart || !hostname) return current;

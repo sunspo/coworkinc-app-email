@@ -1,6 +1,6 @@
 {
 	"name": "@mailflare/plugin-app-email",
-	"version": "1.0.4",
+	"version": "1.0.4-capri.1",
 	"private": true,
 	"type": "module",
 	"exports": {
@@ -95,7 +95,7 @@
 		"sdk": "^1.0.0",
 		"isolated": true,
 		"dataRemoval": "empty",
-		"repository": "coworkinc/plugin-app-email"
+		"repository": "sunspo/coworkinc-app-email"
 	},
 	"dependencies": {
 		"@mailflare/plugin-sdk": "*"

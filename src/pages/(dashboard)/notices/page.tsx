@@ -38,7 +38,20 @@ export default function NoticesPage() {
 		if (templateResponse.ok) setTemplates(((await templateResponse.json()) as { templates: Template[] }).templates ?? []);
 	}
 
-	useEffect(() => { void load(); }, []);
+	useEffect(() => {
+		void Promise.all([
+			authFetch("/api/notices"),
+			authFetch("/api/membership"),
+			authFetch("/api/templates"),
+		]).then(async ([noticeResponse, membershipResponse, templateResponse]) => {
+			if (noticeResponse.ok) setBatches(((await noticeResponse.json()) as { batches: Batch[] }).batches ?? []);
+			if (membershipResponse.ok) {
+				const roster = ((await membershipResponse.json()) as { roster: { people: Person[] }[] }).roster ?? [];
+				setPeople(roster.flatMap((parcel) => parcel.people));
+			}
+			if (templateResponse.ok) setTemplates(((await templateResponse.json()) as { templates: Template[] }).templates ?? []);
+		});
+	}, []);
 
 	async function send(event: React.FormEvent) {
 		event.preventDefault();
@@ -60,8 +73,12 @@ export default function NoticesPage() {
 	}
 
 	return (
-		<div className="mx-auto max-w-3xl space-y-6 p-6">
-			<PageHeader title={t("notices.title")} description={t("notices.description")} />
+		<div className="flex h-full min-h-0 flex-col">
+			<div className="flex min-h-[4.25rem] shrink-0 items-center border-b border-line px-5 py-3">
+				<h1 className="text-xl font-normal text-fg max-md:text-lg">{t("notices.title")}</h1>
+			</div>
+			<div className="mx-auto w-full max-w-5xl space-y-6 overflow-y-auto px-5 py-6">
+			<PageHeader title={t("notices.title")} description={t("notices.description")} className="mb-0 mt-0" />
 			<Panel className="space-y-3 p-4">
 				<form className="grid gap-2" onSubmit={(event) => void send(event)}>
 					<Select value={kind} onChange={(event) => setKind(event.target.value as typeof kind)}>
@@ -103,6 +120,7 @@ export default function NoticesPage() {
 					{openBatch === batch.id && deliveries.map((row) => <p key={row.id} className="text-sm text-fg-muted">{row.channel} · {row.destination} · {row.status}</p>)}
 				</Panel>
 			))}
+			</div>
 		</div>
 	);
 }

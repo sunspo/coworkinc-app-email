@@ -1,5 +1,6 @@
 "use client";
 
+import notices from "./pages/(dashboard)/notices/page";
 import p1 from "./pages/(dashboard)/archived/page";
 import p2 from "./pages/(dashboard)/archived/[messageId]/page";
 import p3 from "./pages/(dashboard)/drafts/page";
@@ -75,4 +76,5 @@ export default {
 	"starred/layout": p33,
 	"trash/layout": p34,
 	"layout": p35,
+	notices: notices,
 };

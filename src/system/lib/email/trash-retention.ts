@@ -1,6 +1,6 @@
 import { and, eq, inArray, isNotNull, lt } from "drizzle-orm";
 import { getDb } from "@mailflare/plugin-sdk/host/db";
-import { messages, users } from "@mailflare/plugin-sdk/host/db/schema";
+import { mailboxes, messages, users } from "@mailflare/plugin-sdk/host/db/schema";
 import { permanentlyDeleteMessages } from "./permanent-delete";
 import { TRASH_RETENTION_BATCH_SIZE, getTrashRetentionCutoff, normalizeTrashRetentionDays } from "@mailflare/plugin-sdk/host/lib/email/trash-retention-utils";
 
@@ -24,8 +24,10 @@ export async function runTrashRetention(env: CloudflareEnv, now = new Date()): P
 		const expired = await db
 			.select({ id: messages.id, mailboxId: messages.mailboxId, rawR2Key: messages.rawR2Key, status: messages.status })
 			.from(messages)
+			.innerJoin(mailboxes, eq(mailboxes.id, messages.mailboxId))
 			.where(and(
 				eq(messages.userId, owner.id),
+				eq(mailboxes.type, "personal"),
 				inArray(messages.status, ["trash", "spam"]),
 				lt(messages.trashedAt, getTrashRetentionCutoff(now, days)),
 			))

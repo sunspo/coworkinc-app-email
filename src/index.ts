@@ -7,7 +7,7 @@ import { definePlugin } from "@mailflare/plugin-sdk";
  */
 export default definePlugin({
 	id: "app-email",
-	version: "1.0.4",
+	version: "1.0.5-capri.1",
 	mailflare: ">=0.5.0",
 	name: "Email",
 	description: "Mailboxes, sending and receiving, the inbox, composer and mail settings.",
@@ -26,6 +26,13 @@ export default definePlugin({
 			{ id: "jmap-query-cache-prune", name: "JMAP query cache prune", schedule: "daily", run: async ({ env, now }) => (await import("./jmap/query-cache-store")).pruneJmapQueryCache(env as CloudflareEnv, now) },
 		],
 		"data.cleanup": [{ id: "email-files", run: async ({ env }) => (await import("./system/lib/email/data-cleanup")).removeAllMailFiles(env as CloudflareEnv) }],
+		services: {
+			"notices.v1": {
+				sendNotice: async (env, user, input) => (await import("./system/lib/notices/service")).noticesService.sendNotice(env as CloudflareEnv, user as never, input as never),
+				listBatches: async (env) => (await import("./system/lib/notices/service")).noticesService.listBatches(env as CloudflareEnv),
+				listDeliveries: async (env, batchId) => (await import("./system/lib/notices/service")).noticesService.listDeliveries(env as CloudflareEnv, batchId as string),
+			},
+		},
 		"account.events": [
 			{ id: "mail-data", event: "user.deleted", handler: async ({ env, userId }) => (await import("@mailflare/plugin-sdk/host/lib/accounts/app-cleanup")).cleanupEmailData(env as CloudflareEnv, userId) },
 		],

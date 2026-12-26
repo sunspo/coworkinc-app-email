@@ -1,6 +1,6 @@
 {
 	"name": "@mailflare/plugin-app-email",
-	"version": "1.0.4-capri.1",
+	"version": "1.0.5-capri.1",
 	"private": true,
 	"type": "module",
 	"exports": {
@@ -20,7 +20,8 @@
 		"requires": {},
 		"uses": {
 			"app-contacts": "^1.0.0",
-			"app-drive": "^1.0.0"
+			"app-drive": "^1.0.0",
+			"app-membership": "^1.0.0"
 		},
 		"mailflare": ">=0.5.0",
 		"capabilities": [],
@@ -48,7 +49,9 @@
 			"shared_attachment_links",
 			"spam_feedback",
 			"spam_reputation",
-			"spam_token_stats"
+			"spam_token_stats",
+			"notice_batches",
+			"notice_deliveries"
 		],
 		"app": {
 			"href": "/inbox",
@@ -63,6 +66,7 @@
 				"mailboxes",
 				"follow-ups",
 				"templates",
+				"notices",
 				"subscriptions",
 				"jmap",
 				"well-known/jmap"
@@ -79,7 +83,8 @@
 				"/scheduled",
 				"/promotions",
 				"/folders",
-				"/labels"
+				"/labels",
+				"/notices"
 			]
 		},
 		"files": [

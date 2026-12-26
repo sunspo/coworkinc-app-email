@@ -8,6 +8,7 @@ import { mailboxAccessSchema } from "@mailflare/plugin-sdk/host/lib/validators";
 import type { MailboxAccessRouteParams } from "./types";
 import { getSharedMailboxForAdmin } from "./utils";
 import { appGate } from "@mailflare/plugin-sdk/host/lib/apps/gate";
+import { createAuditLog } from "@mailflare/plugin-sdk/host/lib/mailboxes/audit";
 
 async function getHandler(request: Request, { params }: MailboxAccessRouteParams) {
 	const access = await requireTeamSharingAdmin(request);
@@ -68,6 +69,13 @@ async function postHandler(request: Request, { params }: MailboxAccessRouteParam
 			target: [mailboxAccess.mailboxId, mailboxAccess.userId],
 			set: { permission: parsed.data.permission, createdByUserId: access.user!.id },
 		});
+	await createAuditLog(access.env, {
+		actorUserId: access.user!.id,
+		targetUserId: user.id,
+		mailboxId: id,
+		action: "mailbox.access",
+		metadata: { permission: parsed.data.permission },
+	});
 	return NextResponse.json({ ok: true });
 }
 
@@ -83,6 +91,13 @@ async function deleteHandler(request: Request, { params }: MailboxAccessRoutePar
 	await db
 		.delete(mailboxAccess)
 		.where(and(eq(mailboxAccess.mailboxId, id), eq(mailboxAccess.userId, userId)));
+	await createAuditLog(access.env, {
+		actorUserId: access.user!.id,
+		targetUserId: userId,
+		mailboxId: id,
+		action: "permission.change",
+		metadata: { removed: true },
+	});
 	return NextResponse.json({ ok: true });
 }
 

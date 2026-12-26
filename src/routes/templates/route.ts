@@ -1,4 +1,4 @@
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, or } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { getDb } from "@mailflare/plugin-sdk/host/db";
 import { messages } from "@mailflare/plugin-sdk/host/db/schema";
@@ -16,7 +16,21 @@ async function getHandler(request: Request) {
 	const env = getEnv();
 	const auth = await requireSessionUser(env, request);
 	if (auth.error) return auth.error;
-	const rows = await getDb(env)
+	const mailboxId = new URL(request.url).searchParams.get("mailboxId");
+	const db = getDb(env);
+	if (mailboxId) {
+		const { getMailboxAccessLevel } = await import("@mailflare/plugin-sdk/host/lib/mailboxes/access");
+		const access = await getMailboxAccessLevel(db, auth.user, mailboxId);
+		if (!access?.canRead) return NextResponse.json({ error: "Mailbox not found" }, { status: 404 });
+		const rows = await db
+			.select({ id: messages.id, subject: messages.subject, htmlBody: messages.htmlBody, textBody: messages.textBody })
+			.from(messages)
+			.where(and(eq(messages.mailboxId, mailboxId), eq(messages.status, "template"), or(eq(messages.userId, auth.user.id), eq(messages.privateDraft, false))))
+			.orderBy(desc(messages.createdAt))
+			.limit(200);
+		return NextResponse.json({ templates: rows });
+	}
+	const rows = await db
 		.select({ id: messages.id, subject: messages.subject, htmlBody: messages.htmlBody, textBody: messages.textBody })
 		.from(messages)
 		.where(and(eq(messages.userId, auth.user.id), eq(messages.status, "template")))
@@ -30,7 +44,7 @@ async function postHandler(request: Request) {
 	const auth = await requireSessionUser(env, request);
 	if (auth.error) return auth.error;
 	if (!hasValidSessionMutationOrigin(request)) return NextResponse.json({ error: "Invalid origin" }, { status: 403 });
-	const input = (await request.json().catch(() => null)) as { mailboxId?: string | null; from?: string; title?: string; html?: string; text?: string } | null;
+	const input = (await request.json().catch(() => null)) as { mailboxId?: string | null; from?: string; title?: string; html?: string; text?: string; shared?: boolean } | null;
 	const title = input?.title?.trim().slice(0, 200);
 	const html = input?.html ?? "";
 	const text = input?.text ?? "";
@@ -51,7 +65,7 @@ async function postHandler(request: Request) {
 		htmlBody: html || null,
 		status: "template",
 		// Private to its author, like a draft, even in a shared mailbox.
-		privateDraft: true,
+		privateDraft: input?.shared ? false : true,
 		read: true,
 	});
 	return NextResponse.json({ template: { id, subject: title, htmlBody: html || null, textBody: text || null } }, { status: 201 });

@@ -51,7 +51,8 @@
 			"spam_reputation",
 			"spam_token_stats",
 			"notice_batches",
-			"notice_deliveries"
+			"notice_deliveries",
+			"notice_drafts"
 		],
 		"app": {
 			"href": "/inbox",

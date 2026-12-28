@@ -1,5 +1,5 @@
-import { desc, eq } from "drizzle-orm";
-import { getDb } from "@mailflare/plugin-sdk/host/db";
+import { desc, eq, sql } from "drizzle-orm";
+import { getDb, type AppDatabase } from "@mailflare/plugin-sdk/host/db";
 import { driveSharedDrives, noticeBatches, noticeDeliveries } from "@mailflare/plugin-sdk/host/db/schema";
 import { newId } from "@mailflare/plugin-sdk/host/lib/ids";
 import { sendEmail } from "@mailflare/plugin-sdk/host/lib/email/send";
@@ -9,6 +9,7 @@ import { createAuditLog } from "@mailflare/plugin-sdk/host/lib/mailboxes/audit";
 import { isMissingTableError } from "@mailflare/plugin-sdk/host/lib/database-errors";
 import { getMailboxDomainAddresses } from "@mailflare/plugin-sdk/host/lib/mailboxes/domain-addresses";
 import type { SessionUser } from "@mailflare/plugin-sdk/host/lib/auth/types";
+import { fromUnixSeconds, parseNoticeKind, parsePersonIds, parseStoredPersonIds, unixSeconds, type NoticeKind } from "./access";
 
 type MembershipRecipient = { personId: string; name: string; channel: "email" | "mail"; destination: string };
 type MembershipService = { listNoticeRecipients(env: unknown, options?: { includeOptOut?: boolean; secondaryCopies?: boolean }): Promise<MembershipRecipient[]> };
@@ -95,4 +96,121 @@ export const noticesService = {
 			throw error;
 		}
 	},
+	async getBatch(env: CloudflareEnv, batchId: string) {
+		try {
+			const [batch] = await getDb(env).select().from(noticeBatches).where(eq(noticeBatches.id, batchId)).limit(1);
+			return batch ?? null;
+		} catch (error) {
+			if (isMissingTableError(error)) return null;
+			throw error;
+		}
+	},
+	async listDrafts(env: CloudflareEnv) {
+		try {
+			const rows = await noticeDb(env).all<NoticeDraftRow>(sql`SELECT id, kind, subject, body_html, mailbox_id, created_by_user_id, secondary_copies, person_ids, created_at, updated_at FROM notice_drafts ORDER BY updated_at DESC LIMIT 100`);
+			return rows.map(serializeDraft);
+		} catch (error) {
+			if (isMissingTableError(error)) return [];
+			throw error;
+		}
+	},
+	async getDraft(env: CloudflareEnv, draftId: string) {
+		try {
+			const [row] = await noticeDb(env).all<NoticeDraftRow>(sql`SELECT id, kind, subject, body_html, mailbox_id, created_by_user_id, secondary_copies, person_ids, created_at, updated_at FROM notice_drafts WHERE id = ${draftId} LIMIT 1`);
+			return row ? serializeDraft(row) : null;
+		} catch (error) {
+			if (isMissingTableError(error)) return null;
+			throw error;
+		}
+	},
+	async saveDraft(env: CloudflareEnv, user: Pick<SessionUser, "id">, input: { kind: NoticeKind; subject: string; bodyHtml: string; mailboxId?: string; secondaryCopies?: boolean; personIds?: string[] }) {
+		const id = newId("ndf");
+		const now = unixSeconds();
+		await noticeDb(env).run(sql`INSERT INTO notice_drafts (id, kind, subject, body_html, mailbox_id, created_by_user_id, secondary_copies, person_ids, created_at, updated_at) VALUES (${id}, ${input.kind}, ${input.subject}, ${input.bodyHtml}, ${input.mailboxId ?? null}, ${user.id}, ${input.secondaryCopies ? 1 : 0}, ${JSON.stringify(parsePersonIds(input.personIds))}, ${now}, ${now})`);
+		return { draftId: id };
+	},
+	async updateDraft(env: CloudflareEnv, draftId: string, input: { kind: NoticeKind; subject: string; bodyHtml: string; mailboxId?: string; secondaryCopies?: boolean; personIds?: string[] }) {
+		const existing = await this.getDraft(env, draftId);
+		if (!existing) return null;
+		await noticeDb(env).run(sql`UPDATE notice_drafts SET kind = ${input.kind}, subject = ${input.subject}, body_html = ${input.bodyHtml}, mailbox_id = ${input.mailboxId ?? null}, secondary_copies = ${input.secondaryCopies ? 1 : 0}, person_ids = ${JSON.stringify(parsePersonIds(input.personIds))}, updated_at = ${unixSeconds()} WHERE id = ${draftId}`);
+		return this.getDraft(env, draftId);
+	},
+	async deleteDraft(env: CloudflareEnv, draftId: string) {
+		const existing = await this.getDraft(env, draftId);
+		if (!existing) return false;
+		await noticeDb(env).run(sql`DELETE FROM notice_drafts WHERE id = ${draftId}`);
+		return true;
+	},
+	async sendDraft(env: CloudflareEnv, user: Pick<SessionUser, "id" | "email" | "role">, draftId: string) {
+		const draft = await this.getDraft(env, draftId);
+		if (!draft) throw new Error("Draft not found");
+		const kind = parseNoticeKind(draft.kind);
+		if (!kind) throw new Error("Enter a notice type, subject, and body");
+		const result = await this.sendNotice(env, user, { kind, subject: draft.subject, bodyHtml: draft.bodyHtml, mailboxId: draft.mailboxId ?? undefined, secondaryCopies: draft.secondaryCopies, personIds: draft.personIds });
+		await this.deleteDraft(env, draftId);
+		return result;
+	},
+	async getNotice(env: CloudflareEnv, id: string) {
+		const batch = await this.getBatch(env, id);
+		if (batch) {
+			return {
+				notice: {
+					id: batch.id,
+					status: "sent" as const,
+					kind: batch.kind,
+					subject: batch.subject,
+					bodyHtml: batch.bodyHtml,
+					mailboxId: batch.mailboxId,
+					createdByUserId: batch.createdByUserId,
+					postingItemId: batch.postingItemId,
+					createdAt: batch.createdAt,
+					secondaryCopies: false,
+					personIds: [] as string[],
+				},
+				deliveries: await this.listDeliveries(env, id),
+			};
+		}
+		const draft = await this.getDraft(env, id);
+		if (!draft) return null;
+		return { notice: { ...draft, status: "draft" as const, postingItemId: null }, deliveries: [] };
+	},
 };
+
+type NoticeDraftRow = {
+	id: string;
+	kind: string;
+	subject: string;
+	body_html?: string;
+	bodyHtml?: string;
+	mailbox_id?: string | null;
+	mailboxId?: string | null;
+	created_by_user_id?: string | null;
+	createdByUserId?: string | null;
+	secondary_copies?: number | boolean | null;
+	secondaryCopies?: number | boolean | null;
+	person_ids?: string | null;
+	personIds?: string | null;
+	created_at?: number;
+	createdAt?: number;
+	updated_at?: number;
+	updatedAt?: number;
+};
+
+function noticeDb(env: CloudflareEnv) {
+	return getDb(env) as AppDatabase;
+}
+
+function serializeDraft(row: NoticeDraftRow) {
+	return {
+		id: row.id,
+		kind: row.kind,
+		subject: row.subject,
+		bodyHtml: row.body_html ?? row.bodyHtml ?? "",
+		mailboxId: row.mailbox_id ?? row.mailboxId ?? null,
+		createdByUserId: row.created_by_user_id ?? row.createdByUserId ?? null,
+		secondaryCopies: Boolean(row.secondary_copies ?? row.secondaryCopies),
+		personIds: parseStoredPersonIds(row.person_ids ?? row.personIds),
+		createdAt: fromUnixSeconds(row.created_at ?? row.createdAt),
+		updatedAt: fromUnixSeconds(row.updated_at ?? row.updatedAt),
+	};
+}
